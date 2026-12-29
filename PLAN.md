@@ -1,0 +1,66 @@
+# Research plan (pre-registered, 2026-12-30, before any model was fitted)
+
+## Question
+
+In the Guangdong spot market a demand-side participant settles its declared day-ahead
+consumption at the day-ahead uniform settlement-point price (DA) and the deviation of
+its actual consumption at the real-time price (RT). The spread s = DA − RT therefore
+decides whether shifting quantity between the two settlements pays. We ask:
+
+1. **Predictability.** How much of the hourly spread can be forecast at the D−1 12:30
+   gate, compared with each price on its own? Is a model trained on the spread better
+   than the difference of two price forecasts?
+2. **Drivers.** Which inputs carry the information: day-ahead load and renewable
+   forecasts, reserves and maintenance, congestion, West-to-East imports, weather,
+   typhoon proximity, the calendar, and recent spreads?
+3. **Sign and distribution.** How well can the direction and the quantiles of the spread
+   be forecast? The dataset authors report a LEAR sign accuracy of 0.597
+   (balanced 0.572) for January–April 2026; we use this as a reference.
+4. **Value.** What would a simple, bounded rule that shifts declared day-ahead quantity
+   in the direction of the forecast spread have earned per MWh of consumption, before
+   deviation penalties and transaction costs that the data do not contain?
+
+## Data
+
+GD-Spot v1.1 (Liu et al., 2026, Zenodo, https://doi.org/10.5281/zenodo.23856339,
+CC BY 4.0), downloaded by `src/fetch_data.py` (MD5 checked). Targets:
+`day_ahead_price` and `real_time_price` in `data/market/legacy_settlement.csv` (CNY/MWh,
+Beijing time, hourly). Inputs only as available at the gate, following the dataset's
+availability labels: day-ahead boundary forecasts, the d2 ICON weather vintage, calendar,
+and lagged prices and actuals no newer than the dataset's rules allow. Typhoon best tracks
+are retrospective and enter only a sensitivity run, labelled as such.
+
+## Evaluation design (fixed in advance)
+
+- Test windows as in the GD-Spot protocol: main 2025-12-01 to 2026-04-30 (151 days) and
+  second 2025-07-01 to 2025-10-31 (123 days). Rolling prediction; refits every 30 days;
+  labels used for fitting and validation end no later than D−7 (dataset convention).
+- Hyper-parameters chosen only on the validation days before each refit, with the same
+  search budget for every model family (lesson from our JEPX study, where unequal tuning
+  inflated the gap to LEAR).
+- Models: naive (zero spread; same hour one week earlier), LEAR (asinh, LASSO, daily
+  recalibration, window sets chosen on validation), gradient-boosted trees (point and
+  quantile), and a day-token Transformer. Each is run three ways where it applies:
+  DA and RT separately (spread = difference), and the spread directly.
+- Metrics: MAE and RMSE of DA, RT and spread; sign accuracy and balanced accuracy;
+  pinball loss and interval coverage; Diebold–Mariano tests with HAC variance
+  (lag 7 days) on daily mean losses. Results by month and by hour.
+- Value rule: shift a fixed share k ∈ {5%, 10%, 20%} of hourly consumption from the
+  real-time to the day-ahead settlement when the forecast spread is negative, and the
+  reverse when positive; report revenue per MWh with block-bootstrap intervals. This is
+  an illustration under stated assumptions, not trading advice.
+
+## Decision rules
+
+- A model is called better than another only if the pooled test MAE is lower and the DM
+  test gives p < 0.05.
+- Findings that depend on one window only are reported as such.
+- Every run is logged in `results/journal.md` before it is evaluated; changes to this
+  plan are appended with a date, never rewritten.
+
+## Limits known in advance
+
+The sample is short (16 months), spans market-rule changes, and the settlement series is
+not reconciled against official records (dataset README, known limitations 1–7). Some
+input series end on 28 June 2025. We do not model deviation penalties or contract
+positions.
