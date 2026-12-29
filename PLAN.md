@@ -64,3 +64,20 @@ The sample is short (16 months), spans market-rule changes, and the settlement s
 not reconciled against official records (dataset README, known limitations 1–7). Some
 input series end on 28 June 2025. We do not model deviation penalties or contract
 positions.
+
+## Amendment 1 (2026-12-30; written after only one round-1 number had been seen: main-window LEAR DA MAE 75.3 CNY/MWh, and before any RT or spread result)
+
+Order of work, following the project owner's direction: first forecast DA and RT separately,
+then study how the two are related.
+
+- Stage 1: separate DA and RT forecasts (round 1 baselines; later tuned models).
+- Stage 2: the relation between them, using only stage-1 out-of-sample forecasts:
+  (a) dependence of the two forecast errors (correlation by hour and month, and whether
+      they share the same drivers);
+  (b) a two-step RT model that also receives the DA forecast (and its uncertainty) as input,
+      compared with the separate RT model;
+  (c) the spread implied by the two forecasts versus a direct spread model, and when they
+      disagree in sign;
+  (d) conditions under which DA and RT diverge most (load and renewable forecast levels,
+      reserves, maintenance, calendar, month), described with the same gate-feasible inputs.
+  The decision rules above apply unchanged.
