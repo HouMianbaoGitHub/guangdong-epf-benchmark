@@ -97,3 +97,19 @@ JEPX study did, but on validation data only:
   tuned less than the neural models.
 - Because round-1 results were seen before this amendment, round 2 is confirmatory only for the
   neural models; any change to the baselines will be reported as exploratory.
+
+## Amendment 3 (2026-12-30; reserve ablation, written after round-1 results and part of round 2 were seen, before any feature-importance or ablation result was computed)
+
+Following the project owner's request, stage 2 adds an ablation of the day-ahead reserve forecasts
+(`bf_reserve_up_forecast_mw`, `bf_reserve_down_forecast_mw`; full coverage 2025-01..2026-04, published before the gate).
+
+- Runs: LEAR and XGB (round-1 protocol unchanged), and the round-2 day-token Transformer with the
+  hyper-parameters already chosen for each target and window, each refitted without the two reserve columns.
+  Targets DA, RT and S; both test windows; Transformer with the same 3 seeds.
+- Comparison: MAE (and sign / balanced accuracy for S) of full minus ablated model, with the DM test
+  (HAC, lag 7, daily-mean loss differentials) as in the main evaluation; also by hour block and month.
+- Supporting description: XGB SHAP mean |value| for the two reserve columns relative to the other
+  boundary forecasts, and the stage-2(d) divergence analysis split by reserve-forecast tercile.
+- Decision rule: the reserves "matter" for a target only if removing them raises MAE by at least 1 %
+  with DM p < 0.05 in both windows; otherwise reported as no measurable contribution.
+- Status: exploratory (the decision to run it was taken after other results were seen).
