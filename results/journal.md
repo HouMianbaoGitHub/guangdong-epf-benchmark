@@ -24,3 +24,10 @@ Transformer ablation pending (after round 2).
 XGB full and _nores refitted with seeds 1 and 2 (seed 0 = runs above; seed changes the 20 random configs and the trees).
 Report: (i) seed-to-seed spread of MAE for the full model; (ii) full vs no-reserve with the 3-seed mean forecast,
 same rule (+1 % and DM p<0.05 in both windows); (iii) per-seed sign of the change. LEAR is deterministic, not repeated.
+
+## 2026-12-30 — Seed replication result (results/ablation_reserve_seeds.md)
+Seed-to-seed MAE spread of the full XGB is 1-3 % (e.g. main DA 65.1-67.1), as large as the seed-0 ablation effects.
+3-seed mean: main DA -0.8 % (p 0.10), RT +0.7 % (p 0.06), S +1.7 % (p 0.012); second DA -0.3 %, RT +0.5 %, S -0.4 % (all p>0.1).
+Per-seed signs flip for every target. The seed-0 "+3 % on RT" was selection noise. Rule not met anywhere:
+no measurable contribution of the day-ahead reserve forecasts to DA, RT or spread accuracy.
+Side lesson: single-seed XGB differences below ~3 % are not interpretable here; use 3-seed means for later comparisons.
