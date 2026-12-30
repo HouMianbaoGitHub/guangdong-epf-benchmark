@@ -107,8 +107,10 @@ def xgb_block(P, feats, tgt, R, end, ncfg, seed=0):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--windows", nargs="+", default=["main", "second"])
     ap.add_argument("--models", nargs="+", default=["naive", "lear", "xgb"]); ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--ncfg", type=int, default=20); ap.add_argument("--targets", nargs="+", default=TARGETS); a = ap.parse_args()
-    P, feats = load(); print("features", len(feats), flush=True)
+    ap.add_argument("--ncfg", type=int, default=20); ap.add_argument("--targets", nargs="+", default=TARGETS)
+    ap.add_argument("--drop", nargs="*", default=[], help="feature columns to leave out (ablation)")
+    ap.add_argument("--tag", default="", help="suffix for model names in output files, e.g. _nores"); a = ap.parse_args()
+    P, feats = load(); feats = [f for f in feats if f not in a.drop]; print("features", len(feats), "dropped", a.drop, flush=True)
     sets = [(w, c) for w in (0, 364, 182, 91) for c in ("aic", "bic")]
     for w in a.windows:
         blocks = refit_days(w); day = P.index.normalize()
@@ -124,9 +126,9 @@ def main():
                 job = (lambda R, e: delayed(lear_block)(P, feats, tgt, R, e, sets)) if mdl == "lear" else (lambda R, e: delayed(xgb_block)(P, feats, tgt, R, e, a.ncfg))
                 res = Parallel(n_jobs=a.jobs)(job(R, e) for R, e in blocks)
                 pr = pd.Series(np.concatenate([r[0] for r in res]), index=np.concatenate([r[1] for r in res]))
-                pd.DataFrame({"y": y, "pred": pr.reindex(y.index)}).to_csv(OUT / f"{w}_{mdl}_{tgt}.csv.gz")
-                json.dump([r[2] for r in res], open(OUT / f"{w}_{mdl}_{tgt}_sel.json", "w"), indent=1)
-                print(w, mdl, tgt, "MAE", round(float(np.abs(pr.reindex(y.index) - y).mean()), 2), f"{time.time() - t0:.0f}s", flush=True)
+                pd.DataFrame({"y": y, "pred": pr.reindex(y.index)}).to_csv(OUT / f"{w}_{mdl}{a.tag}_{tgt}.csv.gz")
+                json.dump([r[2] for r in res], open(OUT / f"{w}_{mdl}{a.tag}_{tgt}_sel.json", "w"), indent=1)
+                print(w, mdl + a.tag, tgt, "MAE", round(float(np.abs(pr.reindex(y.index) - y).mean()), 2), f"{time.time() - t0:.0f}s", flush=True)
     print("ALL DONE", flush=True)
 
 
