@@ -11,6 +11,11 @@ from scipy.stats import norm
 ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / "out"; RES = ROOT / "results"; RES.mkdir(exist_ok=True)
 
 
+import sys
+MODELS = ("naive7", "lear", "xgb", "tf", "lstm", "mlp", "patchci")
+NAME = sys.argv[1] if len(sys.argv) > 1 else "round1"
+
+
 def dm(la, lb, lag=7):
     d = np.asarray(la) - np.asarray(lb); n = len(d); u = d - d.mean()
     v = u @ u / n + 2 * sum((1 - k / (lag + 1)) * (u[k:] @ u[:-k] / n) for k in range(1, lag + 1))
@@ -25,12 +30,12 @@ def load(w, m, t):
 def forecasts(w):
     F = {}
     for t in ("DA", "RT", "S"):
-        for m in ("naive7", "lear", "xgb"):
+        for m in MODELS:
             x = load(w, m, t)
             if x is not None: F[(t, m)] = x
     z = load(w, "zero", "S")
     if z is not None: F[("S", "zero")] = z
-    for m in ("lear", "xgb"):
+    for m in MODELS[1:]:
         if ("DA", m) in F and ("RT", m) in F:
             F[("S", m + "_diff")] = pd.DataFrame({"y": F[("DA", m)]["y"] - F[("RT", m)]["y"], "pred": F[("DA", m)]["pred"] - F[("RT", m)]["pred"]})
     return F
@@ -51,11 +56,16 @@ def main():
                 la = (x["pred"] - x["y"]).abs().groupby(x.index.normalize()).mean()
                 lb = (F[ref]["pred"] - F[ref]["y"]).abs().groupby(F[ref].index.normalize()).mean()
                 z, pv = dm(la, lb.reindex(la.index)); r.update(ref=ref[1], vs_ref_pct=100 * (la.mean() / lb.mean() - 1), dm_p=pv)
+            xr = (t, "xgb")
+            if m not in ("xgb", "naive7", "zero") and xr in F:
+                la = (x["pred"] - x["y"]).abs().groupby(x.index.normalize()).mean()
+                lb = (F[xr]["pred"] - F[xr]["y"]).abs().groupby(F[xr].index.normalize()).mean().reindex(la.index)
+                z, pv = dm(la, lb); r.update(vs_xgb_pct=100 * (la.mean() / lb.mean() - 1), dm_p_xgb=pv)
             rows.append(r)
     R = pd.DataFrame(rows).sort_values(["window", "target", "MAE"])
-    R.to_csv(RES / "round1.csv", index=False)
-    fmt = R.round({"MAE": 2, "RMSE": 2, "sign_acc": 3, "bal_acc": 3, "vs_ref_pct": 1}).assign(dm_p=R["dm_p"].map(lambda v: "" if pd.isna(v) else f"{v:.1e}"))
-    open(RES / "round1.md", "w", encoding="utf-8").write("# Round 1 baselines (CNY/MWh)\n\n" + fmt.to_markdown(index=False) + "\n")
+    R.to_csv(RES / f"{NAME}.csv", index=False)
+    fmt = R.round({"MAE": 2, "RMSE": 2, "sign_acc": 3, "bal_acc": 3, "vs_ref_pct": 1, "vs_xgb_pct": 1}).assign(dm_p=R["dm_p"].map(lambda v: "" if pd.isna(v) else f"{v:.1e}"), dm_p_xgb=R.get("dm_p_xgb", pd.Series(index=R.index, dtype=float)).map(lambda v: "" if pd.isna(v) else f"{v:.3f}"))
+    open(RES / f"{NAME}.md", "w", encoding="utf-8").write(f"# {NAME} (CNY/MWh)\n\n" + fmt.to_markdown(index=False) + "\n")
     print(fmt.to_string(index=False))
 
 

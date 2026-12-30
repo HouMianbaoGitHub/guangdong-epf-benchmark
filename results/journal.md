@@ -31,3 +31,13 @@ Seed-to-seed MAE spread of the full XGB is 1-3 % (e.g. main DA 65.1-67.1), as la
 Per-seed signs flip for every target. The seed-0 "+3 % on RT" was selection noise. Rule not met anywhere:
 no measurable contribution of the day-ahead reserve forecasts to DA, RT or spread accuracy.
 Side lesson: single-seed XGB differences below ~3 % are not interpretable here; use 3-seed means for later comparisons.
+
+## 2026-12-30 — Round 2 (neural) results without PatchCI (results/round2.md)
+tf, lstm, mlp done for both windows (Optuna 30 trials on first-refit validation, 3 seeds). PatchCI: only second DA done
+(51.96, 6 h per target on CPU); remaining 5 targets to move to the GPU after E118.
+- DA: XGB best in both windows (65.09 / 44.18); TF second (68.83, +5.7 % p 0.19 / 44.28, +0.2 % p 0.97).
+- RT: XGB best (108.25 / 59.74); TF +4.3 % (p 0.002) / +1.8 % (p 0.48).
+- S: all direct models within ~3 % of zero; best main TF 83.49 (-1.4 % vs zero, p 0.25), second XGB 50.84 (-3.1 %, p 0.08).
+  Spread from separate DA/RT forecasts (_diff) is worse than zero in every case. Balanced accuracy 0.51-0.58.
+- XGB above is seed 0; its 3-seed mean (65.63, 108.99, 84.37 / 44.34, 58.85, 50.15) does not change the ranking.
+Confirmatory reading (amendment 2): neural models do not beat the tuned tree baseline on this data.
