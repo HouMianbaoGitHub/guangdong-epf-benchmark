@@ -41,3 +41,19 @@ tf, lstm, mlp done for both windows (Optuna 30 trials on first-refit validation,
   Spread from separate DA/RT forecasts (_diff) is worse than zero in every case. Balanced accuracy 0.51-0.58.
 - XGB above is seed 0; its 3-seed mean (65.63, 108.99, 84.37 / 44.34, 58.85, 50.15) does not change the ranking.
 Confirmatory reading (amendment 2): neural models do not beat the tuned tree baseline on this data.
+
+## 2026-12-30 — Stage 2 (a)(c)(d) results and (b) specification (results/stage2.md)
+(a) DA and RT errors are strongly correlated: 0.62 (main), 0.41 (second), highest at night (~0.8 main), lowest
+    12-13 h and evenings; the difference cancels about half (main) / a third (second) of the two error variances,
+    yet the implied spread is still worse than the direct spread model.
+(c) Direct spread beats implied spread for XGB (3-seed) and TF in both windows (DM p<0.001). Implied spread has
+    larger forecast variance (sd 28-44 vs 15-20; actual sd 93-143). When the two disagree in sign (18-27 % of hours)
+    the implied sign is right only 46-51 % of the time.
+(d) Actual spread: DA > RT in ~60 % of hours, but large negative spreads (RT spikes) dominate |S|. Main window:
+    high load / net-load forecast terciles have mean S -36 and mean |S| 139 vs 51 in the low tercile; 2026-04 mean S -92,
+    |S| 171; evening 18-22 h largest |S|; non-workdays more negative. Second window effects are weaker.
+(b) Specified before running (run_twostep.py): XGB RT + DA input. 'fc' = gate-feasible out-of-fold DA forecast
+    (5 contiguous folds with the round-1 DA configuration of each refit; test = round-1 DA forecast of the same seed);
+    'act' = realised DA price (post-DA-clearing information set, not gate-feasible; exploratory). Seeds 0-2;
+    compare 3-seed means with the separate XGB RT (3-seed) by DM test. The DA-forecast uncertainty input named in
+    amendment 1 is not included (no out-of-fold uncertainty measure available); reported as a deviation.
