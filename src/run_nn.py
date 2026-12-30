@@ -19,13 +19,14 @@ import numpy as np, pandas as pd
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORK = ROOT / "data" / "work"; OUT = ROOT / "out"; OUT.mkdir(exist_ok=True)
 WINDOWS = {"main": ("2025-12-01", "2026-04-30"), "second": ("2025-07-01", "2025-10-31")}
+DEV = "cpu"; DROP = []
 TARGETS = ["DA", "RT", "S"]; REFIT = 30; LAG = 7; NVAL = 28; MAXL = 28
 
 
 def load():
     P = pd.read_csv(WORK / "panel.csv.gz", index_col="ts", parse_dates=True)
     G = json.load(open(WORK / "features.json"))["groups"]
-    feats = [c for g, cs in G.items() if g != "typhoon_retrospective" for c in cs]
+    feats = [c for g, cs in G.items() if g != "typhoon_retrospective" for c in cs if c not in DROP]
     days = P.index.normalize().unique()
     X = P[feats].ffill().fillna(0).values.reshape(len(days), 24, -1).astype(np.float32)
     Y = P[TARGETS].values.reshape(len(days), 24, 3).astype(np.float32)
@@ -44,7 +45,7 @@ class Data:
         k = d[:, None] + np.arange(-L + 1, 1)[None, :]                     # (n, L) day indices
         av = (k <= d[:, None] - LAG).astype(np.float32)                      # realised prices known at the gate of D
         x = np.concatenate([s.Xs[k].reshape(len(d), L, -1), (s.Ys[k] * av[..., None, None]).reshape(len(d), L, -1), av[..., None]], -1)
-        return torch.from_numpy(x), torch.from_numpy(s.Ys[d, :, s.ti])
+        return torch.from_numpy(x).to(DEV), torch.from_numpy(s.Ys[d, :, s.ti]).to(DEV)
     def inv(s, z): return np.sinh(z) * s.ys[s.ti] + s.ym[s.ti]
 
 
@@ -89,7 +90,7 @@ def fit_predict(model, hp, D, trd, vad, ted, seed, F):
     import torch
     torch.manual_seed(seed); np.random.seed(seed); L = hp["L"]
     trd = trd[trd >= MAXL]; xv, yv = D.batch(vad, L)
-    tokdim = xv.shape[-1]; net = make(model, hp, tokdim, F, L)
+    tokdim = xv.shape[-1]; net = make(model, hp, tokdim, F, L).to(DEV)
     opt = torch.optim.AdamW(net.parameters(), lr=hp["lr"], weight_decay=hp["wd"])
     best, state, bad = 1e18, None, 0
     for ep in range(300):
@@ -98,13 +99,13 @@ def fit_predict(model, hp, D, trd, vad, ted, seed, F):
             x, y = D.batch(perm[i:i + hp["bs"]], L); opt.zero_grad()
             l = (net(x) - y).abs().mean(); l.backward(); torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step()
         net.eval()
-        with torch.no_grad(): v = float(np.abs(D.inv(net(xv).numpy()) - D.inv(yv.numpy())).mean())
+        with torch.no_grad(): v = float(np.abs(D.inv(net(xv).cpu().numpy()) - D.inv(yv.cpu().numpy())).mean())
         if v < best - 1e-3: best, bad, state = v, 0, {k: t.clone() for k, t in net.state_dict().items()}
         else:
             bad += 1
             if bad >= 20: break
     net.load_state_dict(state); net.eval()
-    with torch.no_grad(): p = D.inv(net(D.batch(ted, L)[0]).numpy()) if len(ted) else None
+    with torch.no_grad(): p = D.inv(net(D.batch(ted, L)[0]).cpu().numpy()) if len(ted) else None
     return p, best
 
 
@@ -113,8 +114,9 @@ def splits(days, R):
     i = np.arange(len(days)); return i[days < vstart], i[(days >= vstart) & (days <= last)]
 
 
-def task(model, tgt, w, ntrial, threads):
+def task(model, tgt, w, ntrial, threads, hpfrom=None, tag="", dev="cpu", drop=()):
     import torch, optuna
+    global DEV, DROP; DEV, DROP = dev, list(drop)
     torch.set_num_threads(threads); optuna.logging.set_verbosity(optuna.logging.WARNING)
     days, X, Y = load(); ti = TARGETS.index(tgt); F = X.shape[-1]; t0 = time.time()
     a, b = pd.Timestamp(WINDOWS[w][0]), pd.Timestamp(WINDOWS[w][1])
@@ -127,9 +129,12 @@ def task(model, tgt, w, ntrial, threads):
                   wd=t.suggest_float("wd", 1e-5, 3e-2, log=True), bs=t.suggest_categorical("bs", [16, 32, 64]))
         if hp["d"] % hp["heads"]: raise optuna.TrialPruned()
         return fit_predict(model, hp, D, tr, va, np.array([], int), 0, F)[1]
-    st = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=0, multivariate=True))
-    st.optimize(obj, n_trials=ntrial)
-    hp = {k: v for k, v in st.best_params.items()}
+    if hpfrom:   # reuse already-tuned hyperparameters (no search), e.g. for ablations
+        J = json.load(open(OUT / f"{w}_{hpfrom}_{tgt}_hp.json")); hp, bestv, ntr = J["hp"], J["val"], 0
+    else:
+        st = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=0, multivariate=True))
+        st.optimize(obj, n_trials=ntrial)
+        hp, bestv, ntr = {k: v for k, v in st.best_params.items()}, st.best_value, len(st.trials)
     preds, idx = [], []
     for R in refits:
         e = min(R + pd.Timedelta(days=REFIT - 1), b); tr, va = splits(days, R)
@@ -138,9 +143,9 @@ def task(model, tgt, w, ntrial, threads):
     te = np.concatenate(idx); p = np.concatenate(preds).ravel()
     ts = (days[te].values[:, None] + np.arange(24).astype("timedelta64[h]")[None, :]).ravel()
     y = Y[te, :, ti].ravel()
-    pd.DataFrame({"y": y, "pred": p}, index=pd.DatetimeIndex(ts, name="ts")).to_csv(OUT / f"{w}_{model}_{tgt}.csv.gz")
-    json.dump(dict(hp=hp, val=st.best_value, trials=len(st.trials), sec=round(time.time() - t0)), open(OUT / f"{w}_{model}_{tgt}_hp.json", "w"), indent=1)
-    return f"{w} {model} {tgt} MAE {np.nanmean(np.abs(p - y)):.2f} val {st.best_value:.2f} {time.time() - t0:.0f}s"
+    pd.DataFrame({"y": y, "pred": p}, index=pd.DatetimeIndex(ts, name="ts")).to_csv(OUT / f"{w}_{model}{tag}_{tgt}.csv.gz")
+    json.dump(dict(hp=hp, val=bestv, trials=ntr, hpfrom=hpfrom, drop=list(drop), dev=dev, sec=round(time.time() - t0)), open(OUT / f"{w}_{model}{tag}_{tgt}_hp.json", "w"), indent=1)
+    return f"{w} {model}{tag} {tgt} MAE {np.nanmean(np.abs(p - y)):.2f} val {bestv:.2f} {time.time() - t0:.0f}s"
 
 
 def safe_task(*a):
@@ -153,10 +158,12 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--models", nargs="+", default=["tf", "lstm", "mlp", "patchci"])
     ap.add_argument("--targets", nargs="+", default=TARGETS); ap.add_argument("--windows", nargs="+", default=["main", "second"])
     ap.add_argument("--trials", type=int, default=30); ap.add_argument("--jobs", type=int, default=24); ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--hp-from", default=None, help="model name whose tuned *_hp.json to reuse (skips Optuna)")
+    ap.add_argument("--tag", default=""); ap.add_argument("--device", default="cpu"); ap.add_argument("--drop", nargs="*", default=[])
     a = ap.parse_args()
     from joblib import Parallel, delayed
     jobs = [(m, t, w) for w in a.windows for m in a.models for t in a.targets]
-    for r in Parallel(n_jobs=a.jobs, return_as="generator_unordered")(delayed(safe_task)(m, t, w, a.trials, a.threads) for m, t, w in jobs):
+    for r in Parallel(n_jobs=a.jobs, return_as="generator_unordered")(delayed(safe_task)(m, t, w, a.trials, a.threads, a.hp_from, a.tag, a.device, a.drop) for m, t, w in jobs):
         print(r, flush=True)
     print("ALL DONE", flush=True)
 

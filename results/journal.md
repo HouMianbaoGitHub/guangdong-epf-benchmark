@@ -65,3 +65,13 @@ Confirmatory reading (amendment 2): neural models do not beat the tuned tree bas
 - But the spread with DA known (realised DA minus that RT forecast) is not better than the gate-time direct spread model
   (97.16 vs 84.37, p 0.10 main; 49.02 vs 50.15, p 0.33 second) nor than predicting zero (84.67 / 52.44).
   Knowing DA helps forecast the RT level, not the RT-DA deviation: the deviation remains unpredictable.
+
+## 2026-12-31 第二轮 PatchCI 完成（bigmem CPU）
+- 6 项全部完成，已并入 results/round2.md。MAE（main / second）：DA 74.39 / 51.96（对 XGB +14.3% / +17.6%），RT 120.29 / 69.73（+11.1% / +16.7%），S 84.04 / 54.45（对 zero −0.7% p 0.56 / +3.8% p 0.03）。与 JEPX E118 一致：patch + 通道独立结构不如 XGB 和日 token 的 TF。
+
+## 2026-12-31 预登记：Transformer 备用消融（Amendment 3 的 TF 部分；写于运行前）
+- 已知：TF 第二轮结果、XGB/LEAR 的消融结果（XGB 无可测的备用贡献）。TF 消融结果此前未见。
+- 做法：沿用第二轮 TF 每个窗口 × 目标调好的超参（--hp-from tf，不重新搜索），同一设备（GPU PC，RTX 6000 Ada）跑两组：
+  full（--tag _gfull，全部特征）与 nores（--tag _gnores，--drop bf_reserve_up_forecast_mw bf_reserve_down_forecast_mw）；每次重训取种子 0/1/2 平均。
+  两组都在 GPU 上重跑，对比 full_gpu 与 nores_gpu，避免 CPU/GPU 数值差异混进来；另报 GPU full 与第二轮 CPU TF 的差异，作为设备 / 运行噪声的参照。
+- 判断（同 Amendment 3）：nores 比 full MAE 高 ≥1% 且 DM p<0.05，并且两个窗口都成立，才算备用有贡献。探索性。
