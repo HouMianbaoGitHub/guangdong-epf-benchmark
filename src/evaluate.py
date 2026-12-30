@@ -42,7 +42,7 @@ def main():
         F = forecasts(w)
         for (t, m), x in F.items():
             e = x["pred"] - x["y"]; r = dict(window=w, target=t, model=m, n=int(e.notna().sum()), MAE=e.abs().mean(), RMSE=np.sqrt((e ** 2).mean()))
-            if t == "S":
+            if t == "S" and m != "zero":
                 s, p = np.sign(x["y"]), np.sign(x["pred"]); ok = s != 0
                 r["sign_acc"] = float((s[ok] == p[ok]).mean())
                 r["bal_acc"] = float(np.mean([(p[ok & (s == c)] == c).mean() for c in (-1, 1)]))

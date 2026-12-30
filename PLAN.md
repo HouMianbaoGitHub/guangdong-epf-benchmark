@@ -81,3 +81,19 @@ then study how the two are related.
   (d) conditions under which DA and RT diverge most (load and renewable forecast levels,
       reserves, maintenance, calendar, month), described with the same gate-feasible inputs.
   The decision rules above apply unchanged.
+
+## Amendment 2 (2026-12-30; written after the round-1 baseline results were seen)
+
+Round 1 (naive, LEAR, XGB) is complete; results in results/round1.md. Following the project owner's
+request, round 2 adds neural models, with emphasis on Transformers, and tunes them the way our
+JEPX study did, but on validation data only:
+
+- Models: day-token Transformer, LSTM, MLP, and a patch / channel-independent Transformer
+  (PatchCI, after Chen et al. 2026, 中国电力 59(5)); each for DA, RT and S (src/run_nn.py).
+- Tuning: Optuna TPE, 30 trials per model, target and window, on the first refit of each window
+  (train = labels <= R-7 except the last 28 days, validation = those 28 days); the chosen setting is
+  kept for all refits of the window; 3 seeds averaged. XGB in round 1 already chose among 20
+  configurations at every refit and LEAR among 8 window/criterion sets, so the baselines are not
+  tuned less than the neural models.
+- Because round-1 results were seen before this amendment, round 2 is confirmatory only for the
+  neural models; any change to the baselines will be reported as exploratory.

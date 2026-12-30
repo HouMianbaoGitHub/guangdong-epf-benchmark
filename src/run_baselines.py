@@ -41,12 +41,25 @@ def split(P, R):
 
 
 # ---------------------------------------------------------------- LEAR
+FALLBACK = []
+
+
 def _lear_fit_predict(Xtr, ytr, Xte, crit):
     from sklearn.linear_model import LassoLarsIC
     mu, sd = Xtr.mean(0), Xtr.std(0) + 1e-9
     ym, ys = np.median(ytr), np.median(np.abs(ytr - np.median(ytr))) * 1.4826 + 1e-9
-    f = lambda X: np.arcsinh((X - mu) / sd)
-    m = LassoLarsIC(criterion=crit, max_iter=2000).fit(f(Xtr), np.arcsinh((ytr - ym) / ys))
+    keep = Xtr.std(0) > 1e-9                                       # drop constant columns
+    f = lambda X: np.arcsinh((X[:, keep] - mu[keep]) / sd[keep]); A, z = f(Xtr), np.arcsinh((ytr - ym) / ys)
+    try:
+        m = LassoLarsIC(criterion=crit, max_iter=2000).fit(A, z)
+    except ValueError:                                             # LARS degeneracy with collinear inputs
+        FALLBACK.append(1)
+        try:
+            m = LassoLarsIC(criterion=crit, max_iter=2000).fit(A + np.random.default_rng(0).normal(0, 1e-6, A.shape), z)
+        except ValueError:
+            from sklearn.linear_model import LassoCV
+            from sklearn.model_selection import TimeSeriesSplit
+            m = LassoCV(cv=TimeSeriesSplit(5), max_iter=5000).fit(A, z)
     return np.sinh(m.predict(f(Xte))) * ys + ym
 
 
@@ -65,7 +78,7 @@ def lear_block(P, feats, tgt, R, end, sets):
         p = run(tr, va, win, crit); score[f"{win}_{crit}"] = float(np.nanmean(np.abs(p[va] - y[va])))
     best = min(score, key=score.get); win, crit = best.split("_"); win = int(win)
     p = run(tr | va, te, win, crit)
-    return p[te], P.index[te], dict(refit=str(R.date()), val=score, best=best)
+    return p[te], P.index[te], dict(refit=str(R.date()), val=score, best=best, fallbacks=len(FALLBACK))
 
 
 # ---------------------------------------------------------------- XGB
@@ -94,13 +107,13 @@ def xgb_block(P, feats, tgt, R, end, ncfg, seed=0):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--windows", nargs="+", default=["main", "second"])
     ap.add_argument("--models", nargs="+", default=["naive", "lear", "xgb"]); ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--ncfg", type=int, default=20); a = ap.parse_args()
+    ap.add_argument("--ncfg", type=int, default=20); ap.add_argument("--targets", nargs="+", default=TARGETS); a = ap.parse_args()
     P, feats = load(); print("features", len(feats), flush=True)
     sets = [(w, c) for w in (0, 364, 182, 91) for c in ("aic", "bic")]
     for w in a.windows:
         blocks = refit_days(w); day = P.index.normalize()
         te_all = (day >= blocks[0][0]) & (day <= blocks[-1][1])
-        for tgt in TARGETS:
+        for tgt in a.targets:
             y = P.loc[te_all, tgt]
             if "naive" in a.models:
                 pd.DataFrame({"y": y, "pred": P.loc[te_all, f"px_{tgt}_d7"]}).to_csv(OUT / f"{w}_naive7_{tgt}.csv.gz")
