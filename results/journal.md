@@ -19,3 +19,8 @@ Dropped bf_reserve_up/down_forecast_mw (64 features). Rule (+1 % and p<0.05 in b
 - LEAR: unstable (main DA -9.5 %, p 0.035, i.e. better without reserves; second RT +7.7 %, p 0.06); LASSO selection reacts strongly to any feature change.
 Caveat: XGB re-selects among 20 random configs per refit, so part of these differences is selection noise; no seed-replicate yet.
 Transformer ablation pending (after round 2).
+
+## 2026-12-30 — Seed replication of the XGB reserve ablation (pre-registered before running)
+XGB full and _nores refitted with seeds 1 and 2 (seed 0 = runs above; seed changes the 20 random configs and the trees).
+Report: (i) seed-to-seed spread of MAE for the full model; (ii) full vs no-reserve with the 3-seed mean forecast,
+same rule (+1 % and DM p<0.05 in both windows); (iii) per-seed sign of the change. LEAR is deterministic, not repeated.

@@ -109,6 +109,7 @@ def main():
     ap.add_argument("--models", nargs="+", default=["naive", "lear", "xgb"]); ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--ncfg", type=int, default=20); ap.add_argument("--targets", nargs="+", default=TARGETS)
     ap.add_argument("--drop", nargs="*", default=[], help="feature columns to leave out (ablation)")
+    ap.add_argument("--seed", type=int, default=0, help="XGB config-search and model seed")
     ap.add_argument("--tag", default="", help="suffix for model names in output files, e.g. _nores"); a = ap.parse_args()
     P, feats = load(); feats = [f for f in feats if f not in a.drop]; print("features", len(feats), "dropped", a.drop, flush=True)
     sets = [(w, c) for w in (0, 364, 182, 91) for c in ("aic", "bic")]
@@ -123,7 +124,7 @@ def main():
             for mdl in ("lear", "xgb"):
                 if mdl not in a.models: continue
                 t0 = time.time()
-                job = (lambda R, e: delayed(lear_block)(P, feats, tgt, R, e, sets)) if mdl == "lear" else (lambda R, e: delayed(xgb_block)(P, feats, tgt, R, e, a.ncfg))
+                job = (lambda R, e: delayed(lear_block)(P, feats, tgt, R, e, sets)) if mdl == "lear" else (lambda R, e: delayed(xgb_block)(P, feats, tgt, R, e, a.ncfg, a.seed))
                 res = Parallel(n_jobs=a.jobs)(job(R, e) for R, e in blocks)
                 pr = pd.Series(np.concatenate([r[0] for r in res]), index=np.concatenate([r[1] for r in res]))
                 pd.DataFrame({"y": y, "pred": pr.reindex(y.index)}).to_csv(OUT / f"{w}_{mdl}{a.tag}_{tgt}.csv.gz")
