@@ -75,3 +75,9 @@ Confirmatory reading (amendment 2): neural models do not beat the tuned tree bas
   full（--tag _gfull，全部特征）与 nores（--tag _gnores，--drop bf_reserve_up_forecast_mw bf_reserve_down_forecast_mw）；每次重训取种子 0/1/2 平均。
   两组都在 GPU 上重跑，对比 full_gpu 与 nores_gpu，避免 CPU/GPU 数值差异混进来；另报 GPU full 与第二轮 CPU TF 的差异，作为设备 / 运行噪声的参照。
 - 判断（同 Amendment 3）：nores 比 full MAE 高 ≥1% 且 DM p<0.05，并且两个窗口都成立，才算备用有贡献。探索性。
+
+## 2026-12-31 Transformer 备用消融结果（GPU，按预登记判断）
+- 12 个任务，每个约 1–3 分钟（GPU）。结果 results/ablation_reserve_tf.{md,csv}，脚本 src/eval_ablation_tf.py。
+- 去掉备用后 MAE 变化（main / second）：DA +3.2%（p 0.052）/ −5.2%（p 0.15）；RT −0.3% / −1.7%；S +0.3% / +0.4%，都不显著。
+- 设备 / 运行噪声参照（GPU full 对第二轮 CPU TF）：−1.9% 到 +0.7%，都不显著，与消融效应量级相当。
+- 判断：任何目标都不满足"两个窗口都 +1% 且 p<0.05"。TF 也没有可测的备用贡献，与 XGB、LEAR 结论一致。Amendment 3 的三个模型全部完成。
