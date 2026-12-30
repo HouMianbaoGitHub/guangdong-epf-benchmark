@@ -57,3 +57,11 @@ Confirmatory reading (amendment 2): neural models do not beat the tuned tree bas
     'act' = realised DA price (post-DA-clearing information set, not gate-feasible; exploratory). Seeds 0-2;
     compare 3-seed means with the separate XGB RT (3-seed) by DM test. The DA-forecast uncertainty input named in
     amendment 1 is not included (no out-of-fold uncertainty measure available); reported as a deviation.
+
+## 2026-12-30 — Stage 2(b) results (results/stage2_b.md)
+- Gate-feasible two-step (OOF DA forecast as input): RT MAE 108.60 vs 108.99 separate (-0.4 %, p 0.82) main;
+  59.52 vs 58.85 (+1.1 %, p 0.34) second. No gain: the DA forecast adds nothing the features do not already carry.
+- Realised DA as input (post-DA-clearing information, exploratory): RT MAE -10.9 % (97.16) main, -16.7 % (49.02) second, p<0.001.
+- But the spread with DA known (realised DA minus that RT forecast) is not better than the gate-time direct spread model
+  (97.16 vs 84.37, p 0.10 main; 49.02 vs 50.15, p 0.33 second) nor than predicting zero (84.67 / 52.44).
+  Knowing DA helps forecast the RT level, not the RT-DA deviation: the deviation remains unpredictable.
